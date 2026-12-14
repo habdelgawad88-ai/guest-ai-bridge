@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Security
+- Hugging Face Space discovery is now **opt-in**: the MCP server's background scan and the `guest_expand` tool run only with `GUEST_BRIDGE_AUTO_ADD=1` (previously on unless set to `0`). The `auto-add` CLI remains a manual command.
+- Discovered Spaces are recorded with `policy_reviewed: false` and `review_required: true` instead of self-certifying a policy review. They receive no prompt until a person sets `policy_reviewed` and `policy_reviewed_at`; revalidation resets that review if the Space's endpoint changes. Routes admitted by earlier versions expire after 7 days without re-verification, which no longer happens unless discovery is enabled.
+- `gradio_space` routes are no longer automatic `guest_auto` fallbacks; they run only when explicitly selected (`use`, `guest_select_model` or `model_id`).
+- `guest_inspect` returns no page data (`status: redirect_blocked`) when the page ends on a different origin or a non-public address.
+- Chrome is driven over `--remote-debugging-pipe` instead of a TCP DevTools port with `--remote-allow-origins=*`, so other local processes and web pages cannot attach to it.
+- The HTTP MCP transport (`src/http.cjs`) exposes only the five personal-profile tools.
+
+### Fixed
+- Browser routes work on Node 18 and 20 (the WebSocket fallback required an `undici` package that is not installed).
+- Claude and Codex MCP registration uses `process.execPath` instead of a bare `node`.
+- User-Agent strings, MCP `serverInfo.version` and the CLI banner read the version from `package.json`.
+
+### Added
+- GitHub Actions test workflow for Node 18, 20 and 22, including the real-Chrome tests on Ubuntu.
+- `repository` field in `package.json`.
+
+### Docs
+- README quick start uses `git clone`, drops the stale test count and the "original v0.3.0" heading.
+
 ## 0.7.0 — explicit free model choices and frontier catalog visibility (2026-11-23)
 - `guest_models`: return live-catalog-eligible specific free Kilo models, anonymous free auto aliases, verified public Gradio demo routes, and separately labeled paid/locked frontier catalog listings.
 - `guest_select_model`: persist a strict model choice in a private per-user local file; `auto` restores normal provider selection and bounded fallback.

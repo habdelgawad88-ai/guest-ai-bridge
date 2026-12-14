@@ -85,7 +85,7 @@ Supported native formats and current documentation:
 
 ```bash
 node src/cli.cjs doctor
-node src/cli.cjs auto-add       # optional immediate provider discovery; also runs on MCP startup
+node src/cli.cjs auto-add       # optional manual Space discovery (MCP startup only with GUEST_BRIDGE_AUTO_ADD=1)
 node src/cli.cjs plan 'Generate five synthetic public Python parser tests' --no-web
 node src/cli.cjs auto 'Generate five synthetic public Python parser tests' --no-web
 npm test
@@ -99,18 +99,18 @@ Only send non-sensitive public examples. Never forward private repositories, cre
 
 For a site whose operator **explicitly permits automation**, use the documented `browser-add` command with selectors and policy-evidence URL; read [`docs/BROWSER_ROUTES.md`](docs/BROWSER_ROUTES.md). Browser adapter routes are disabled until admitted. The included experimental browser-hosted Gradio Space is opt-in and was **not reliably working in the last live trial**. Public sites such as Duck.ai and Qwen Chat are not eligible for scraping/automated querying under their published terms.
 
-## Automatic browser-hosted chat providers (v0.6.0)
+## Optional discovery of browser-hosted chat providers (v0.6.0, opt-in since the next release)
 
-No manual selectors, approval flag or provider API key are needed for **public Hugging Face Gradio text-chat Spaces with officially exposed APIs**. The MCP server scans on startup, then at most once per 24 hours, in a bounded background job. Results persist locally under `~/.guest-ai-bridge/providers.json`. A candidate is admitted only if it is public, currently running, exposes a compatible text-chat endpoint in its machine-readable OpenAPI, and provides a **completed** correct synthetic reply. Otherwise it is skipped. Known prohibited browser UIs remain blocked.
+Discovery of **public Hugging Face Gradio text-chat Spaces with officially exposed APIs** is **off by default**. With `GUEST_BRIDGE_AUTO_ADD=1` in the MCP server's environment it scans on startup, then at most once per 24 hours, in a bounded background job. Results persist locally under `~/.guest-ai-bridge/providers.json`. A candidate is admitted only if it is public, currently running, exposes a compatible text-chat endpoint in its machine-readable OpenAPI, and provides a **completed** correct synthetic reply. Otherwise it is skipped. Known prohibited browser UIs remain blocked. Passing Spaces are recorded with `"policy_reviewed": false`; they receive no prompt until you read the Space's terms and set `"policy_reviewed": true` and `"policy_reviewed_at"` on the entry, and even then only when you select them explicitly (they are never `guest_auto` fallbacks).
 
-To run a bounded scan immediately, check results or turn it off:
+To run a bounded scan immediately, check results or turn it on:
 
 ```bash
 node src/cli.cjs auto-add
 node src/cli.cjs providers
-GUEST_BRIDGE_AUTO_ADD=0 node src/mcp-personal.cjs  # disables background checks for this process
+GUEST_BRIDGE_AUTO_ADD=1 node src/mcp-personal.cjs  # enables background checks for this process
 ```
 
 To force a new scan after reviewing the upstream's quotas, run `node src/cli.cjs auto-add --force`. This can expend a limited amount of provider free quota; repeated force runs are not recommended. The personal MCP profile now exposes five tools; the full `src/mcp.cjs` exposes `guest_expand`.
 
-**Limitations:** Real browser-click automation on arbitrary chat websites still requires documented owner permission, compatible selectors and robots compliance. A public webpage alone cannot establish permission. Auto-admitted Gradio chat routes are single-turn and intended for non-sensitive public text only; individual Space runtime, limits and model availability may change. The tool does not access private repositories, secrets or confidential records unless the agent sends them—do not authorize that transfer.
+**Limitations:** Real browser-click automation on arbitrary chat websites still requires documented owner permission, compatible selectors and robots compliance. A public webpage alone cannot establish permission. Discovered Gradio chat routes are single-turn and intended for non-sensitive public text only; individual Space runtime, limits and model availability may change. The tool does not access private repositories, secrets or confidential records unless the agent sends them—do not authorize that transfer.

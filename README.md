@@ -41,22 +41,30 @@ An anonymous, keyless live probe on 2026-11-23 returned HTTP 200, a matching mod
 
 ---
 
-## New in v0.6.0 — no manual provider entry required for public Gradio chats
+## New in v0.6.0 — optional discovery of public Gradio chats
 
-When an installed **MCP server starts**, Guest AI Bridge performs a bounded background search for public Hugging Face Gradio text-chat Spaces. It uses Hugging Face's official public listing and each Space's published `/gradio_api/openapi.json` specification, checks the Space is running and requires no login, then sends **one harmless synthetic test** to a compatible, documented chat endpoint. A route is automatically enabled **only if the final completed reply passes the test**. Partial streams, errors, rate limits, auth blocks, and incompatible input formats do not qualify. Admission never requires copying selectors or an API key.
+> **Changed after v0.7.0:** discovery is **off by default** and found Spaces are **not** used until you review them. See "Opting in to Space discovery" below.
 
-The check runs **at most once every 24 hours per local installation**, on MCP startup and while the MCP process stays running, with a small inspection/probe budget. Already registered and recently verified routes are skipped to discover other candidates; a manually disabled provider remains disabled. Automatically admitted routes expire after 7 days without successful re-verification. Provider probes consume the upstream's own free quota; the bridge limits regular calls separately.
+When enabled with `GUEST_BRIDGE_AUTO_ADD=1`, the **MCP server** performs a bounded background search for public Hugging Face Gradio text-chat Spaces. It uses Hugging Face's official public listing and each Space's published `/gradio_api/openapi.json` specification, checks the Space is running and requires no login, then sends **one harmless synthetic test** to a compatible, documented chat endpoint. A route is recorded **only if the final completed reply passes the test**, and it is recorded as **unreviewed**. Partial streams, errors, rate limits, auth blocks, and incompatible input formats do not qualify. Admission never requires copying selectors or an API key.
+
+When enabled, the check runs **at most once every 24 hours per local installation**, on MCP startup and while the MCP process stays running, with a small inspection/probe budget. Already registered and recently verified routes are skipped to discover other candidates; a manually disabled provider remains disabled. Discovered routes expire after 7 days without successful re-verification. Provider probes consume the upstream's own free quota; the bridge limits regular calls separately.
 
 ```bash
 node setup-agents.cjs all          # installs for available Codex, Hermes, Pi, Antigravity
 node setup-claude.cjs              # Claude Code remains supported
-node src/cli.cjs auto-add          # optional immediate discovery and admission
-node src/cli.cjs providers         # see verified auto-added routes
+node src/cli.cjs auto-add          # manual discovery; records passing Spaces as unreviewed
+node src/cli.cjs providers         # see discovered routes and their review state
 ```
 
-The **personal agent MCP profile now exposes five tools** (`guest_auto`, `guest_providers`, `guest_usage`, `guest_models`, `guest_select_model`) to avoid unnecessary host-model context. The full MCP profile also exposes `guest_expand` for an on-demand scan; use `node src/cli.cjs auto-add --force` to override the once-daily discovery cache manually. Set `GUEST_BRIDGE_AUTO_ADD=0` to disable startup discovery if you do not want automated outside requests.
+The **personal agent MCP profile now exposes five tools** (`guest_auto`, `guest_providers`, `guest_usage`, `guest_models`, `guest_select_model`) to avoid unnecessary host-model context. The full MCP profile also exposes `guest_expand` for an on-demand scan (it returns `disabled` unless `GUEST_BRIDGE_AUTO_ADD=1`); use `node src/cli.cjs auto-add --force` to override the once-daily discovery cache manually.
 
-This is **not** blanket permission to automate unrelated web chatbots. Duck.ai, Qwen Chat and other prohibited or restricted browser UIs stay blocked; unknown browser websites are never enrolled from HTML alone. The auto-enrolled routes invoke the **official API of a browser-hosted Gradio application**, not hidden session endpoints or a CAPTCHA-bypassing browser script. Site owners control their apps and may impose additional limits or terms, and even a successful synthetic probe is not an SLA or a guarantee of model quality.
+#### Opting in to Space discovery
+
+- Background discovery and `guest_expand` run only when the MCP process has `GUEST_BRIDGE_AUTO_ADD=1`. Without it, the bridge makes no Hugging Face requests on its own.
+- A Space that passes the synthetic probe is written to `~/.guest-ai-bridge/providers.json` with `"policy_reviewed": false` and `"review_required": true`. It receives **no prompt** until you read that Space's own terms and set `"policy_reviewed": true` and `"policy_reviewed_at": "YYYY-MM-DD"` on its entry. If the Space later changes its endpoint, the review is reset.
+- Even reviewed Spaces are **never automatic fallbacks** for `guest_auto`. They run only when you pick one with `node src/cli.cjs use <id>`, `guest_select_model`, or a one-call `model_id`.
+
+This is **not** blanket permission to automate unrelated web chatbots. Duck.ai, Qwen Chat and other prohibited or restricted browser UIs stay blocked; unknown browser websites are never enrolled from HTML alone. Discovered routes invoke the **official API of a browser-hosted Gradio application**, not hidden session endpoints or a CAPTCHA-bypassing browser script. Site owners control their apps and may impose additional limits or terms, and even a successful synthetic probe is not an SLA or a guarantee of model quality.
 
 A single independent live endpoint probe on **2026-11-23** reached a completed `221` reply from the public Space `Shadowjoker369/my-ai-chat` (using its declared `/chat` API); other Spaces checked failed or required different inputs. This is evidence that the protocol can work, **not** an assertion that the newly packaged auto-admission algorithm was run end-to-end against the live service or that this Space will remain available.
 
@@ -77,7 +85,7 @@ This is a **tool delegation** integration. It does not transparently replace any
 
 Guest AI Bridge lets an MCP-enabled coding agent delegate a public, non-sensitive text task to free AI services. The tool looks for candidate services and supported free model catalogs, automatically ranks verified providers, sends the task, reads the reply, and falls back to another provider on failure. It provides a separate guest-browser discovery/inspection layer for playground websites.
 
-**Current execution pool (original v0.3.0):**
+**Built-in anonymous API providers:**
 
 | Provider | Transport | Fixed free alias | Evidence |
 |---|---|---|---|
@@ -85,14 +93,14 @@ Guest AI Bridge lets an MCP-enabled coding agent delegate a public, non-sensitiv
 | Vireonix | Anonymous public chat API | `auto` | https://vireonix.ai/docs |
 | JarvisClaw | Anonymous public chat API | `auto/free` | https://jarvisclaw.ai/en/free-llm-api |
 
-Each endpoint was checked with one synthetic arithmetic prompt from the connected Contabo VPS on 21 November 2026 and returned HTTP 200 with answer `221`. Provider availability, upstream model, privacy policies and rate limits may change. The original v0.3.0 application reported 27/27 local tests; the multi-agent v0.5.0 installer tests are described in INSTALL.md. Production deployments to existing agents must be independently verified.
+Each endpoint was checked with one synthetic arithmetic prompt from the connected Contabo VPS on 21 November 2026 and returned HTTP 200 with answer `221`. Provider availability, upstream model, privacy policies and rate limits may change. Production deployments to existing agents must be independently verified.
 
 ### Quick start — no registration and no configuration step
 
-Requirements: Node.js >=18.17 (22+ preferred). **Chrome is optional**, needed only for website inspection and any future authorized browser chat adapter. No runtime npm packages or model API keys required.
+Requirements: Node.js >=18.17 (22+ preferred). **Chrome is optional**, needed only for website inspection and any future authorized browser chat adapter. Chrome is driven over `--remote-debugging-pipe`, so no DevTools TCP port is opened. No runtime npm packages or model API keys required.
 
 ```bash
-unzip Guest_AI_Bridge_Model_Choice_v0.7.0.zip
+git clone https://github.com/habdelgawad88-ai/guest-ai-bridge.git
 cd guest-ai-bridge
 node src/cli.cjs doctor
 node src/cli.cjs plan 'Suggest three JavaScript unit tests' --no-web
@@ -121,7 +129,7 @@ Each command registers the permanent `~/.guest-ai-bridge/app/src/mcp-personal.cj
 }
 ```
 
-Pi, Hermes and Antigravity now have tested setup paths through `setup-agents.cjs`; see `INSTALL.md`, `examples/` and `docs/AGENT_ROUTING.md` for version-specific caveats. ChatGPT web conversations cannot automatically use your local stdio process: it requires a supported remote MCP connection (the prototype `src/http.cjs` is loopback-only and not production-certified). Connecting a tool is not equivalent to changing ChatGPT's underlying model.
+Pi, Hermes and Antigravity now have tested setup paths through `setup-agents.cjs`; see `INSTALL.md`, `examples/` and `docs/AGENT_ROUTING.md` for version-specific caveats. ChatGPT web conversations cannot automatically use your local stdio process: it requires a supported remote MCP connection (the prototype `src/http.cjs` is loopback-only, not production-certified, and exposes only the five personal-profile tools). Connecting a tool is not equivalent to changing ChatGPT's underlying model.
 
 ### What the agent does
 
@@ -167,7 +175,7 @@ MCP tools:
 | `guest_usage` | Read local daily budgets and health/cooldown metrics |
 | `guest_ask` | Call one approved provider by ID |
 
-**Critical distinction:** a website that opens without registration is not automatically an authorized bot API. Public Gradio API endpoints are auto-admitted only after machine-readable public API verification and a successful completed response. Browser inspection only assesses UI availability; it does **not** send prompts to unknown sites. Sites requiring human verification or disallowing automated chat are skipped. New API adapters require documented authorization and a strict transport allowlist. This is deliberate: the bridge can operate without prompts or confirmation, but it cannot legitimately guarantee anonymous access to every arbitrary website.
+**Critical distinction:** a website that opens without registration is not automatically an authorized bot API. Public Gradio API endpoints are recorded (opt-in, unreviewed) only after machine-readable public API verification and a successful completed response, and are used only after a person reviews and selects them. Browser inspection only assesses UI availability; it does **not** send prompts to unknown sites. Sites requiring human verification or disallowing automated chat are skipped. New API adapters require documented authorization and a strict transport allowlist. This is deliberate: the bridge can operate without prompts or confirmation, but it cannot legitimately guarantee anonymous access to every arbitrary website.
 
 ### Optional drop-in OpenAI-compatible local model gateway
 
@@ -200,7 +208,7 @@ Use this for low-risk delegation, synthetic testing, public code examples and al
 ### Testing
 
 ```bash
-npm test                         # 27 network-independent tests
+npm test                         # network-independent tests (CI runs them on Node 18, 20 and 22)
 node src/cli.cjs doctor
 node src/cli.cjs providers
 node src/cli.cjs plan 'Explain this function' --no-web
