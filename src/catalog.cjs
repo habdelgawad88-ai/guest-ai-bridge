@@ -1,4 +1,5 @@
 'use strict';
+const {userAgent}=require('./version.cjs');
 const fs=require('node:fs');const path=require('node:path');
 const {ROOT,ensureRoot}=require('./state.cjs');
 const {publicDnsVerified}=require('./safety.cjs');
@@ -10,7 +11,7 @@ const CATALOGS=Object.freeze([
 const TTL_MS=60*60*1000;
 async function getOne(c,{fetchFn=fetch,dnsFn=publicDnsVerified}={}){
  const u=await dnsFn(c.url);
- const r=await fetchFn(u.toString(),{method:'GET',redirect:'error',signal:AbortSignal.timeout(8000),headers:{'Accept':'application/json','User-Agent':'GuestAIBridge/0.3 (official public catalog read only)'}});
+ const r=await fetchFn(u.toString(),{method:'GET',redirect:'error',signal:AbortSignal.timeout(8000),headers:{'Accept':'application/json','User-Agent':userAgent('official public catalog read only')}});
  if(!r.ok)return {id:c.id,status:'unavailable',http_status:r.status};
  const type=(r.headers?.get?.('content-type')||'').toLowerCase();
  if(!type.includes('json'))return {id:c.id,status:'non_json'};

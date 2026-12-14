@@ -76,3 +76,11 @@ test('guest_inspect returns no page data after a redirect off the requested publ
  const ok=await guestInspect({url:'https://start.example.org/chat'},deps(fakeBrowser()));
  assert.equal(ok.status,'inspected');assert.equal(ok.title,'Internal admin');assert.equal(ok.chat_editors_found,1);
 });
+test('version and User-Agent come from package.json',async()=>{
+ const pkg=require('../package.json');const {VERSION,userAgent}=require('../src/version.cjs');
+ assert.equal(VERSION,pkg.version);
+ assert.equal(userAgent('x'),'GuestAIBridge/'+pkg.version+' (x)');
+ const init=await handle({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-11-25'}});
+ assert.equal(init.result.serverInfo.version,pkg.version);
+ for(const f of fs.readdirSync(path.join(__dirname,'../src')))assert.doesNotMatch(fs.readFileSync(path.join(__dirname,'../src',f),'utf8'),/GuestAIBridge\/\d/,f);
+});

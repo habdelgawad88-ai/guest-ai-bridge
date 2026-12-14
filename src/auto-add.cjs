@@ -1,4 +1,5 @@
 'use strict';
+const {userAgent}=require('./version.cjs');
 // Admission is restricted to public Hugging Face Gradio apps exposing an explicitly
 // documented chat endpoint. Search pages, undocumented endpoints and ordinary
 // guest websites never become executable routes merely by being discoverable.
@@ -48,7 +49,7 @@ function routeId(id){
 }
 async function getJson(url,{fetchImpl,dnsVerify,timeoutMs=9000}) {
   await dnsVerify(url);
-  const response=await fetchImpl(url,{method:'GET',redirect:'error',headers:{'Accept':'application/json','User-Agent':'GuestAIBridge/0.6 (public Gradio API qualification)'},signal:AbortSignal.timeout(timeoutMs)});
+  const response=await fetchImpl(url,{method:'GET',redirect:'error',headers:{'Accept':'application/json','User-Agent':userAgent('public Gradio API qualification')},signal:AbortSignal.timeout(timeoutMs)});
   if(!response.ok)throw Error('HTTP '+response.status);
   const length=Number(response.headers?.get('content-length')||0);
   if(length>600000)throw Error('Oversized API response');

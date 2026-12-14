@@ -1,6 +1,6 @@
 'use strict';
 const { dispatch } = require('./bridge.cjs');
-const version='0.7.0-model-choice';
+const {VERSION:version}=require('./version.cjs');
 const TOOL_DEFS=[
   {name:'guest_models',description:'List genuinely selectable anonymous free models, free auto aliases, and verified public demo routes. Optionally show frontier proprietary models as clearly LOCKED catalog listings; catalog visibility is not execution permission. Include exact choice IDs for selection.',inputSchema:{type:'object',properties:{refresh:{type:'boolean',default:false},include_locked:{type:'boolean',default:true},query:{type:'string',maxLength:80,description:'Filter model name or ID'}}}},
   {name:'guest_select_model',description:'Choose one verified free model or auto router for future calls from local MCP agents. Strict choice: no silent switch to another model. Use model_id="auto" to restore fallback. Will refuse paid/unknown models.',inputSchema:{type:'object',properties:{model_id:{type:'string',minLength:1,maxLength:181}},required:['model_id']}},

@@ -1,4 +1,5 @@
 'use strict';
+const {userAgent}=require('./version.cjs');
 const { safeHttpsUrl } = require('./safety.cjs');
 const { ROOT, ensureRoot } = require('./state.cjs');
 const fs = require('node:fs');
@@ -40,7 +41,7 @@ function parseRss(xml) {
   return out;
 }
 async function download(url) {
-  const r = await fetch(url,{signal:AbortSignal.timeout(TIMEOUT),headers:{'User-Agent':'GuestAIBridge/0.1 (guest-site-discovery; no crawler bypass)','Accept':'text/html, application/rss+xml, application/xml;q=0.7'}});
+  const r = await fetch(url,{signal:AbortSignal.timeout(TIMEOUT),headers:{'User-Agent':userAgent('guest-site-discovery; no crawler bypass'),'Accept':'text/html, application/rss+xml, application/xml;q=0.7'}});
   if(!r.ok)throw Error('HTTP '+r.status+' fetching discovery source');
   const t=await r.text();if(t.length>2000000)throw Error('Oversized discovery source');return t;
 }

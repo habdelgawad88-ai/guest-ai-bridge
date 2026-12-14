@@ -1,4 +1,5 @@
 'use strict';
+const {userAgent}=require('./version.cjs');
 const { publicDnsVerified }=require('./safety.cjs');
 function robotsRules(text, agent='GuestAIBridge') {
   const groups=[]; let names=[],rules=[],inRules=false;
@@ -30,7 +31,7 @@ async function robotsAllowed(target) {
   const u=await publicDnsVerified(target);
   const robotsUrl=u.origin+'/robots.txt';
   let r;
-  try{r=await fetch(robotsUrl,{signal:AbortSignal.timeout(7000),redirect:'error',headers:{'User-Agent':'GuestAIBridge/0.1'}})}
+  try{r=await fetch(robotsUrl,{signal:AbortSignal.timeout(7000),redirect:'error',headers:{'User-Agent':userAgent()}})}
   catch(e){return {allowed:false,reason:'Could not verify robots.txt: '+e.message};}
   if(r.status===404||r.status===410)return {allowed:true,reason:'No robots.txt rules supplied'};
   if(!r.ok)return {allowed:false,reason:'Cannot verify robots.txt: HTTP '+r.status};
