@@ -5,47 +5,69 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { summarizeUi } = require('./safety.cjs');
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-const WS = globalThis.WebSocket || require('undici').WebSocket;
-
 function findBrowser() {
   const files = [process.env.GUEST_BRIDGE_CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/opt/google/chrome/chrome'].filter(Boolean);
   for (const filename of files) if (fs.existsSync(filename)) return filename;
   throw new Error('Chrome/Chromium not found. Set GUEST_BRIDGE_CHROME.');
 }
+// DevTools Protocol runs over --remote-debugging-pipe (fd 3 = commands to Chrome,
+// fd 4 = replies, NUL-delimited JSON). No TCP debugging port is opened, so no other
+// local process or web page can attach, and no WebSocket client is needed (Node 18+).
 class ChromeBrowser {
-  constructor({timeoutMs=55000}={}) {this.timeoutMs=timeoutMs;this.seq=0;this.pending=new Map();this.ws=null;this.closed=false;}
+  constructor({timeoutMs=55000}={}) {this.timeoutMs=timeoutMs;this.seq=0;this.pending=new Map();this.sessionId=null;this.closed=false;}
   async start() {
     this.tmp=fs.mkdtempSync(path.join(os.tmpdir(),'guest-ai-bridge-'));
     fs.chmodSync(this.tmp,0o700);
-    const args=['--headless=new','--disable-gpu','--disable-breakpad','--disable-dev-shm-usage','--disable-extensions','--no-first-run','--no-default-browser-check','--disable-background-networking','--no-service-autorun','--remote-debugging-port=0','--remote-allow-origins=*','--user-data-dir='+path.join(this.tmp,'profile'),'about:blank'];
+    const args=['--headless=new','--disable-gpu','--disable-breakpad','--disable-dev-shm-usage','--disable-extensions','--no-first-run','--no-default-browser-check','--disable-background-networking','--no-service-autorun','--remote-debugging-pipe','--user-data-dir='+path.join(this.tmp,'profile'),'about:blank'];
     if(process.env.GUEST_BRIDGE_ALLOW_NO_SANDBOX === '1') args.unshift('--no-sandbox');
-    this.child=spawn(findBrowser(),args,{stdio:'ignore',env:{...process.env, HOME:this.tmp, XDG_CONFIG_HOME:path.join(this.tmp,'.config'), XDG_CACHE_HOME:path.join(this.tmp,'.cache')}});
-    const portfile=path.join(this.tmp,'profile','DevToolsActivePort');
-    for(let i=0;i<80;i++){if(fs.existsSync(portfile))break;if(this.child.exitCode!==null)break;await sleep(150)}
-    if(!fs.existsSync(portfile))throw new Error('Chrome did not start. On restricted containers, set GUEST_BRIDGE_ALLOW_NO_SANDBOX=1 only under a dedicated unprivileged account.');
-    const port=Number(fs.readFileSync(portfile,'utf8').split('\n')[0]);
-    const tabs=await fetch(`http://127.0.0.1:${port}/json/list`,{signal:AbortSignal.timeout(3000)}).then(r=>r.json());
-    const page=tabs.find(x=>x.type==='page');
-    if(!page)throw new Error('No browser page target');
-    this.ws=new WS(page.webSocketDebuggerUrl);
-    await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Browser connect timeout')),5000);this.ws.addEventListener('open',()=>{clearTimeout(timer);resolve()},{once:true});this.ws.addEventListener('error',e=>{clearTimeout(timer);reject(e)},{once:true})});
-    this.ws.addEventListener('message',e=>{
-      let msg;try{msg=JSON.parse(e.data)}catch{return};
-      const cb=this.pending.get(msg.id);if(cb){this.pending.delete(msg.id);cb(msg)}
+    this.child=spawn(findBrowser(),args,{stdio:['ignore','ignore','ignore','pipe','pipe'],env:{...process.env, HOME:this.tmp, XDG_CONFIG_HOME:path.join(this.tmp,'.config'), XDG_CACHE_HOME:path.join(this.tmp,'.cache')}});
+    const failAll=(message)=>{for(const cb of this.pending.values())try{cb({error:{message}})}catch{};this.pending.clear()};
+    this.child.once('error',e=>{this.exited=true;failAll('Chrome failed to launch: '+e.message)});
+    this.child.once('exit',()=>{this.exited=true;failAll('Chrome exited')});
+    this.toChrome=this.child.stdio[3];this.fromChrome=this.child.stdio[4];
+    this.toChrome.on('error',()=>{});this.fromChrome.on('error',()=>{});
+    this.fromChrome.setEncoding('utf8');
+    let buffer='';
+    this.fromChrome.on('data',chunk=>{
+      buffer+=chunk;
+      if(buffer.length>64*1024*1024){buffer='';failAll('Oversized DevTools message');return}
+      for(let i=buffer.indexOf('\0');i>=0;i=buffer.indexOf('\0')){
+        const raw=buffer.slice(0,i);buffer=buffer.slice(i+1);
+        let msg;try{msg=JSON.parse(raw)}catch{continue}
+        const cb=this.pending.get(msg.id);if(cb){this.pending.delete(msg.id);cb(msg)}
+      }
     });
+    let page=null;
+    try{
+      for(let i=0;i<40&&!page;i++){
+        const {targetInfos=[]}=await this.rawCommand('Target.getTargets',{},null,8000);
+        page=targetInfos.find(x=>x.type==='page');
+        if(!page)await sleep(150);
+      }
+      if(!page)page={targetId:(await this.rawCommand('Target.createTarget',{url:'about:blank'})).targetId};
+    }catch(e){
+      throw new Error('Chrome did not start ('+String(e.message||e).slice(0,120)+'). On restricted containers, set GUEST_BRIDGE_ALLOW_NO_SANDBOX=1 only under a dedicated unprivileged account.');
+    }
+    const attached=await this.rawCommand('Target.attachToTarget',{targetId:page.targetId,flatten:true});
+    if(!attached?.sessionId)throw new Error('No browser page target');
+    this.sessionId=attached.sessionId;
     await this.cmd('Page.enable');await this.cmd('Runtime.enable');
     return this;
   }
-  async cmd(method,params={}) {
-    if(!this.ws||this.closed)throw Error('Browser not open');
+  async rawCommand(method,params={},sessionId=null,timeoutMs=Math.min(this.timeoutMs,15000)) {
+    if(!this.toChrome||this.closed||this.exited)throw Error('Browser not open');
     const id=++this.seq;
     const result=await new Promise((resolve,reject)=>{
-      const timer=setTimeout(()=>{this.pending.delete(id);reject(new Error('Browser command timeout: '+method))},Math.min(this.timeoutMs,15000));
+      const timer=setTimeout(()=>{this.pending.delete(id);reject(new Error('Browser command timeout: '+method))},timeoutMs);
       this.pending.set(id,msg=>{clearTimeout(timer);resolve(msg)});
-      this.ws.send(JSON.stringify({id,method,params}));
+      this.toChrome.write(JSON.stringify(sessionId?{id,method,params,sessionId}:{id,method,params})+'\0');
     });
     if(result.error)throw Error('Chrome: '+JSON.stringify(result.error));
     return result.result;
+  }
+  async cmd(method,params={}) {
+    if(!this.sessionId)throw Error('Browser not open');
+    return await this.rawCommand(method,params,this.sessionId);
   }
   async evaluate(js) {
     const r=await this.cmd('Runtime.evaluate',{expression:js,returnByValue:true,awaitPromise:true});
@@ -121,7 +143,7 @@ class ChromeBrowser {
     return {status:'no_verified_reply',reply:null,observed_url:last?.url,tail:last?.body.slice(-1100),note:'A typed/sent prompt alone is not counted as a model reply'};
   }
   async inspect(url) {await this.navigate(url);const state=await this.state();return {...state,body:state.body.slice(0,1700),blocker:summarizeUi(state.body)};}
-  async close(){this.closed=true;try{this.ws?.close()}catch{};for(const cb of this.pending.values())try{cb({error:{message:'Browser closed'}})}catch{};this.pending.clear();try{this.child?.kill('SIGTERM')}catch{};await sleep(150);try{fs.rmSync(this.tmp,{recursive:true,force:true})}catch{}}
+  async close(){this.closed=true;try{this.toChrome?.end()}catch{};for(const cb of this.pending.values())try{cb({error:{message:'Browser closed'}})}catch{};this.pending.clear();try{this.child?.kill('SIGTERM')}catch{};try{this.fromChrome?.destroy()}catch{};await sleep(150);try{fs.rmSync(this.tmp,{recursive:true,force:true})}catch{}}
 }
 function extractReply(body,prompt,adapter='generic') {
   const idx=body.lastIndexOf(prompt);if(idx<0)return null;
