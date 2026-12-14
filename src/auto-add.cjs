@@ -132,10 +132,13 @@ async function discoverAndAdd(options={},deps={}) {
         if(!endpoint)throw Error('No compatible public single-text chat endpoint');
         summary.probed++;
         const provider={id:routeId(c.id),display_name:`${String(detail.cardData?.title||c.id).slice(0,90)} (HF public chat)`,url:origin+'/',transport:'gradio_space',
-          ...endpoint,model:String(detail.cardData?.title||c.id).slice(0,90),adapter:'none',enabled:true,automation_authorized:true,policy_reviewed:true,
-          free_only:true,policy_evidence:DOCS,policy_reviewed_at:new Date(clock()).toISOString().slice(0,10),auto_discovered:true,auto_verified_at:new Date(clock()).toISOString(),
+          ...endpoint,model:String(detail.cardData?.title||c.id).slice(0,90),adapter:'none',enabled:true,automation_authorized:true,
+          // A passing probe is not a review of the Space's own terms: a person must read them and
+          // set policy_reviewed/policy_reviewed_at before the route can receive any prompt.
+          policy_reviewed:false,review_required:true,
+          free_only:true,policy_evidence:DOCS,auto_discovered:true,auto_verified_at:new Date(clock()).toISOString(),
           auto_source_space:c.id,daily_max:2,min_interval_seconds:180,timeout_seconds:55,max_prompt_chars:1200,capabilities:['general','writing','reasoning','coding','summarization'],priority:-8,
-          notes:'Automatically admitted only after public OpenAPI schema + a completed synthetic answer. Third-party Space, no uptime/quality promise; public non-sensitive text only.'};
+          notes:'Found automatically (public OpenAPI schema + a completed synthetic answer). Unreviewed third-party Space: read its terms, then set policy_reviewed true and policy_reviewed_at to use it. Used only when explicitly selected; no uptime/quality promise; public non-sensitive text only.'};
         const result=await probe(provider,PROMPT);
         if(!correctProbe(result))throw Error('Synthetic chat probe failed or returned no verified final answer');
         summary.verified++;
@@ -150,6 +153,10 @@ async function discoverAndAdd(options={},deps={}) {
         if(!existing){base.providers.push(provider);summary.added.push(provider.id)}
         else if(existing.auto_discovered&&existing.enabled){
           existing.auto_verified_at=provider.auto_verified_at;
+          // A changed endpoint is a different integration than the one a person reviewed.
+          if(existing.api_name!==provider.api_name||existing.input_field!==provider.input_field){
+            existing.policy_reviewed=false;existing.review_required=true;delete existing.policy_reviewed_at;
+          }
           existing.api_name=provider.api_name;
           existing.input_field=provider.input_field;
           existing.api_params=provider.api_params;
@@ -172,10 +179,13 @@ async function discoverAndAdd(options={},deps={}) {
     return summary;
   }finally{fs.closeSync(fd);try{fs.unlinkSync(lockFile)}catch{}}
 }
-function startPeriodicDiscovery({intervalMs=HOUR}={}) {
-  if(process.env.GUEST_BRIDGE_AUTO_ADD==='0')return;
+// Background discovery contacts Hugging Face and third-party Spaces, so it is opt-in.
+function autoAddEnabled(env=process.env){return env.GUEST_BRIDGE_AUTO_ADD==='1'}
+function startPeriodicDiscovery({intervalMs=HOUR,env=process.env}={}) {
+  if(!autoAddEnabled(env))return false;
   const run=()=>discoverAndAdd({max_checks:15,max_probes:2}).catch(e=>process.stderr.write('Guest AI Bridge auto-admission: '+String(e.message||e).slice(0,160)+'\n'));
   setImmediate(run);
   const tick=setInterval(run,intervalMs);tick.unref();
+  return true;
 }
-module.exports={selectChatEndpoint,discoverAndAdd,startPeriodicDiscovery,correctProbe,routeId};
+module.exports={selectChatEndpoint,discoverAndAdd,startPeriodicDiscovery,autoAddEnabled,correctProbe,routeId};

@@ -59,6 +59,42 @@ test('auto admission adds only verified running public Gradio chat, preserving u
  const added=out.providers[2];assert.equal(added.transport,'gradio_space');assert.equal(added.enabled,true);
  assert.equal(added.url,'https://open-chat-with-llm.hf.space/');assert.equal(added.api_name,'chat');assert.equal(added.input_field,'message');
  assert.equal(added.auto_discovered,true);assert.match(added.auto_verified_at,/Z$/);assert.equal(added.policy_evidence,'https://huggingface.co/docs/hub/spaces-api-endpoints');
+ // A passing probe is recorded, but the code never certifies the Space's terms as reviewed.
+ assert.equal(added.policy_reviewed,false);assert.equal(added.review_required,true);assert.equal(added.policy_reviewed_at,undefined);
+ const {authorization}=require('../src/state.cjs');
+ assert.throws(()=>authorization(added),/permission|disabled/i);
+ assert.doesNotThrow(()=>authorization({...added,policy_reviewed:true,policy_reviewed_at:'2026-12-14'}));
+});
+
+test('background discovery and guest_expand are opt-in via GUEST_BRIDGE_AUTO_ADD=1',async()=>{
+ const {startPeriodicDiscovery,autoAddEnabled}=require('../src/auto-add.cjs');
+ assert.equal(autoAddEnabled({}),false);assert.equal(autoAddEnabled({GUEST_BRIDGE_AUTO_ADD:'0'}),false);
+ assert.equal(autoAddEnabled({GUEST_BRIDGE_AUTO_ADD:'1'}),true);
+ assert.equal(startPeriodicDiscovery({env:{}}),false);
+ const old=process.env.GUEST_BRIDGE_AUTO_ADD;delete process.env.GUEST_BRIDGE_AUTO_ADD;
+ try{
+  const {dispatch}=require('../src/bridge.cjs');
+  const out=await dispatch.guest_expand({force:true});
+  assert.equal(out.status,'disabled');assert.deepEqual(out.added,[]);
+ }finally{if(old!==undefined)process.env.GUEST_BRIDGE_AUTO_ADD=old}
+});
+
+test('revalidation keeps a human review unless the endpoint changed',async(t)=>{
+ const tmp=temp();t.after(tmp.cleanup);const {discoverAndAdd}=require('../src/auto-add.cjs');
+ let clock=Date.parse('2026-12-01T00:00:00Z');
+ const fx=fixture();const deps={...fx.deps,stateDir:tmp.dir,policyFile:tmp.policyFile,now:()=>clock};
+ await discoverAndAdd({force:true},deps);
+ const review=()=>{const c=JSON.parse(fs.readFileSync(tmp.policyFile));const p=c.providers.find(x=>x.auto_discovered);p.policy_reviewed=true;p.policy_reviewed_at='2026-12-01';fs.writeFileSync(tmp.policyFile,JSON.stringify(c))};
+ const current=()=>JSON.parse(fs.readFileSync(tmp.policyFile)).providers.find(x=>x.auto_discovered);
+ review();clock+=4*24*3600*1000;
+ await discoverAndAdd({force:true},deps);
+ assert.equal(current().policy_reviewed,true);
+ const spec=structuredClone(goodSpec);
+ spec.paths['/gradio_api/call/v2/answer']=spec.paths['/gradio_api/call/v2/chat'];spec.paths['/gradio_api/call/answer/{event_id}']=spec.paths['/gradio_api/call/chat/{event_id}'];
+ delete spec.paths['/gradio_api/call/v2/chat'];delete spec.paths['/gradio_api/call/chat/{event_id}'];
+ const fx2=fixture({spec});clock+=4*24*3600*1000;
+ await discoverAndAdd({force:true},{...fx2.deps,stateDir:tmp.dir,policyFile:tmp.policyFile,now:()=>clock});
+ assert.equal(current().api_name,'answer');assert.equal(current().policy_reviewed,false);assert.equal(current().policy_reviewed_at,undefined);
 });
 
 test('provider with worker error, malformed schema or private Space is never admitted',async(t)=>{

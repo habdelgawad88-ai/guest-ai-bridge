@@ -3,7 +3,7 @@ const { safeHttpsUrl, publicDnsVerified, detectSensitive, summarizeUi } = requir
 const { robotsAllowed } = require('./robots.cjs');
 const { ChromeBrowser }=require('./browser.cjs');
 const {askGradioSpace}=require('./gradio.cjs');
-const {discoverAndAdd}=require('./auto-add.cjs');
+const {discoverAndAdd,autoAddEnabled}=require('./auto-add.cjs');
 const { discover }=require('./discovery.cjs');
 const { askAnonymousOpenAI,safeMessages }=require('./api.cjs');
 const { refreshCatalog }=require('./catalog.cjs');
@@ -96,11 +96,11 @@ const dispatch={
   guest_models:listModelChoices,
   guest_select_model:async({model_id})=>chooseModel(model_id),
   guest_discover: discover,
-  guest_expand: discoverAndAdd,
+  guest_expand: async(args)=>autoAddEnabled()?discoverAndAdd(args):{status:'disabled',added:[],note:'Hugging Face Space discovery is off. Set GUEST_BRIDGE_AUTO_ADD=1 to allow it, or run: node src/cli.cjs auto-add'},
   guest_catalog: refreshCatalog,
   guest_scan: guestScan,
   guest_inspect: guestInspect,
-  guest_providers: async()=>({providers:listProviders(),note:'The bridge auto-discovers public Gradio chat routes on startup and checks them for published interfaces and completed responses. Arbitrary website chat automation still requires explicit owner permission.'}),
+  guest_providers: async()=>({providers:listProviders(),note:'Hugging Face Space discovery runs only with GUEST_BRIDGE_AUTO_ADD=1 or the auto-add CLI. Discovered Spaces stay unreviewed until you set policy_reviewed, and are used only when explicitly selected. Arbitrary website chat automation still requires explicit owner permission.'}),
   guest_usage: async()=>({usage:usage(),health:health(),note:'Local accounting and recent provider reliability only; IP-wide quotas and host-model token savings cannot be inferred.'}),
   guest_ask: guestAsk,
   guest_route_plan: routePlan,

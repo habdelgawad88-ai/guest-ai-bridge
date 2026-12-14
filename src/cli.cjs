@@ -13,7 +13,7 @@ async function main(){
    '  auto <prompt> [--model ID]    Send via selected model, or automatic router\n'+
    '  plan <prompt> [--no-web]       Decide provider without sending prompt\n'+
    '  refresh                        Fetch official public free-model catalogs\n'+
-   '  auto-add [--force]             Discover, test, and auto-admit verified public Gradio chats\n'+
+   '  auto-add [--force]             Discover and test public Gradio chats; records them unreviewed\n'+
    '  discover [term] [--no-web]     Search candidate webchat sites (read only)\n'+
    '  scan [term]                   Inspect guest chat UIs (sends no prompt)\n'+
    '  providers | usage | doctor\n'+

@@ -44,6 +44,7 @@ function scoreProvider(p,{task_type='general',max_chars=0,now=Date.now(),healthS
     model:p.transport==='openai_compatible'?p.model:(p.display_name||p.id),
     reason:'eligible: permitted free transport, within local limits; ranking is heuristic'};
 }
+function autoCandidate(x){return x.eligible&&x.transport!=='gradio_space'}
 function rankProviders(providers,opts={}) {
   return providers.map(p=>scoreProvider(p,opts)).sort((a,b)=>Number(b.eligible)-Number(a.eligible)||((b.score??-1)-(a.score??-1))||a.id.localeCompare(b.id));
 }
@@ -65,8 +66,10 @@ async function routePlan({message='',history=[],system_prompt='',task_type='auto
   const task=inferTask(message,task_type);
   const providers=deps.providers||policy().providers;
   const ranked=rankProviders(providers,{task_type:task,max_chars:messages.reduce((n,m)=>n+m.content.length,0),now:deps.now||Date.now(),healthStats:deps.healthStats||health(),usageData:deps.usageData,requires_chat_context:!!(history.length||system_prompt)});
+  // Third-party Gradio Spaces are never automatic fallbacks; they run only when selected.
+  for(const x of ranked)if(x.transport==='gradio_space')x.auto_fallback=false;
   const selectedModel=await selectionForRequest(model_id,deps);
-  const best=selectedModel?ranked.find(x=>x.id===selectedModel.provider_id):ranked.find(x=>x.eligible);
+  const best=selectedModel?ranked.find(x=>x.id===selectedModel.provider_id):ranked.find(autoCandidate);
   const ready=selectedModel ? (!selectedModel.unavailable&&best?.eligible) : !!best;
   const discoveryFn=deps.discover||discover;
   let discovery_info={status:'skipped'};
@@ -93,7 +96,7 @@ async function guestAuto({message,history=[],system_prompt='',task_type='auto',d
   const ask=deps.ask||require('./bridge.cjs').guestAsk;
   const attemptLog=[];
   // Rank scores and local cooldowns are refreshed before each attempt.
-  const candidates=p.selected_model?p.ranked.filter(x=>x.eligible&&x.id===p.selected_model.provider_id):p.ranked.filter(x=>x.eligible).slice(0,max_attempts);
+  const candidates=p.selected_model?p.ranked.filter(x=>x.eligible&&x.id===p.selected_model.provider_id):p.ranked.filter(autoCandidate).slice(0,max_attempts);
   for(const candidate of candidates) {
     const started=Date.now();
     try {
