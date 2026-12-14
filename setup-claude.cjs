@@ -10,7 +10,7 @@ const installDir=path.join(os.homedir(),'.guest-ai-bridge','app');
 const server=path.join(installDir,'src','mcp-personal.cjs');
 const skillSource=path.resolve(__dirname,'assets','claude','SKILL.md');
 const skillTarget=path.join(os.homedir(),'.claude','skills','guest-ai-bridge','SKILL.md');
-const command=['claude','mcp','add','--transport','stdio','--scope','user','guest-ai-bridge','--','node',server];
+const command=['claude','mcp','add','--transport','stdio','--scope','user','guest-ai-bridge','--',process.execPath,server];
 function printCommand(){console.log('Claude Code registration command:\n'+command.map(x=>/\s/.test(x)?JSON.stringify(x):x).join(' ')+'\n');}
 function installApp(){
   fs.mkdirSync(installDir,{recursive:true,mode:0o700});
