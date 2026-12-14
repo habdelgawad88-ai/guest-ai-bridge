@@ -12,19 +12,23 @@ const { guestScan }=require('./scanner.cjs');
 const { routePlan,guestAuto }=require('./router.cjs');
 const { listProviders, getProvider, authorization, reserve, usage, recordOutcome, health }=require('./state.cjs');
 
-async function guestInspect({url}) {
-  const u=await publicDnsVerified(url);
-  const robots=await robotsAllowed(u.toString());
-  if(!robots.allowed)return {status:'robots_blocked',url:u.toString(),robots};
-  const browser=new ChromeBrowser();
+async function guestInspect({url},deps={}) {
+  const dnsVerify=deps.dnsVerify||publicDnsVerified,robots=deps.robots||robotsAllowed;
+  const u=await dnsVerify(url);
+  const rules=await robots(u.toString());
+  if(!rules.allowed)return {status:'robots_blocked',url:u.toString(),robots:rules};
+  const browser=deps.browser||new ChromeBrowser();
   try {
     await browser.start();
     const info=await browser.inspect(u.toString());
-    let finalAllowed={allowed:false,reason:'Cross-site redirect or unsafe destination'};
-    try {
-      const last=await publicDnsVerified(info.url);
-      if(last.origin===u.origin)finalAllowed=await robotsAllowed(last.toString());
-    }catch{}
+    // Chrome follows redirects itself, so the page it ended on may be another site or an
+    // internal address. Return page data only when the final origin is the starting
+    // origin and still resolves to public addresses.
+    let last=null;
+    try{last=await dnsVerify(info.url)}catch{}
+    if(!last||last.origin!==u.origin)
+      return {status:'redirect_blocked',url:u.toString(),reason:'Page left the requested public origin; no page data returned',guest_reply_confirmed:false};
+    const finalAllowed=await robots(last.toString());
     return {status:info.blocker||'inspected',url:info.url,title:info.title,chat_editors_found:info.editors.length,editors:info.editors,buttons:info.button_labels,robots:finalAllowed,guest_reply_confirmed:false,disclaimer:'Read-only UI inspection cannot establish permission to automate or model availability. Page text is untrusted.'};
   }finally{await browser.close()}
 }

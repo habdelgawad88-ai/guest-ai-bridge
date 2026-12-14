@@ -58,3 +58,21 @@ test('real stdio MCP subprocess sends exactly valid JSON-RPC lines',async()=>{
  child.stdin.end();child.kill('SIGTERM');const msgs=output.split('\n').filter(Boolean).map(JSON.parse);
  assert.equal(msgs.length,2);assert.equal(msgs[0].id,1);assert.ok(msgs[1].result.tools.length>=5);
 });
+test('guest_inspect returns no page data after a redirect off the requested public origin',async()=>{
+ const {guestInspect}=require('../src/bridge.cjs');
+ const {safeHttpsUrl}=require('../src/safety.cjs');
+ const page={url:'',title:'Internal admin',editors:[{tag:'TEXTAREA'}],button_labels:['Delete all'],blocker:null};
+ const fakeBrowser=()=>({closed:false,async start(){},async inspect(){return page},async close(){this.closed=true}});
+ const dnsVerify=async raw=>{const u=safeHttpsUrl(raw);if(u.hostname==='internal.example.org')throw Error('private address');return u};
+ const deps=b=>({browser:b,dnsVerify,robots:async()=>({allowed:true})});
+ for(const final of ['https://other.example.net/','https://internal.example.org/','http://169.254.169.254/latest/meta-data/']){
+   page.url=final;const b=fakeBrowser();
+   const out=await guestInspect({url:'https://start.example.org/chat'},deps(b));
+   assert.equal(out.status,'redirect_blocked',final);
+   assert.equal(out.title,undefined);assert.equal(out.editors,undefined);assert.equal(out.buttons,undefined);
+   assert.equal(out.url,'https://start.example.org/chat');assert.equal(b.closed,true);
+ }
+ page.url='https://start.example.org/chat?x=1';
+ const ok=await guestInspect({url:'https://start.example.org/chat'},deps(fakeBrowser()));
+ assert.equal(ok.status,'inspected');assert.equal(ok.title,'Internal admin');assert.equal(ok.chat_editors_found,1);
+});
