@@ -79,8 +79,8 @@ test('MCP exposes model listing and selection, including small personal profile'
  assert.ok(reply.result.tools.find(x=>x.name==='guest_models'));
  assert.ok(reply.result.tools.find(x=>x.name==='guest_select_model'));
  assert.ok(reply.result.tools.find(x=>x.name==='guest_auto').inputSchema.properties.model_id);
- const fs=require('node:fs');const src=fs.readFileSync(require.resolve('../src/mcp.cjs'),'utf8');
- assert.match(src,/guest_select_model/);assert.match(src,/guest_models/);
+ const {PERSONAL_TOOLS}=require('../src/protocol.cjs');
+ assert.ok(PERSONAL_TOOLS.has('guest_select_model'));assert.ok(PERSONAL_TOOLS.has('guest_models'));
 });
 
 test('selected concrete model requires matching reported model, never mislabels a reply',async()=>{

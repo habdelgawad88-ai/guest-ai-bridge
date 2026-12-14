@@ -43,4 +43,14 @@ async function handle(req) {
     return {jsonrpc:'2.0',id:req.id,result};
   }catch(e){return rpcError(req.id,-32603,e.message)}
 }
-module.exports={version,TOOL_DEFS,handle,toolResult};
+// Low-overhead profile used by the personal stdio server and the remote HTTP transport.
+const PERSONAL_TOOLS=new Set(['guest_auto','guest_providers','guest_usage','guest_models','guest_select_model']);
+async function handlePersonal(req,allowed=PERSONAL_TOOLS) {
+  if(req&&req.method==='tools/call'&&!allowed.has(req.params?.name)){
+    return hasId(req)?rpcError(req.id,-32602,'Tool not exposed by personal profile'):null;
+  }
+  const reply=await handle(req);
+  if(req?.method==='tools/list'&&Array.isArray(reply?.result?.tools))reply.result.tools=reply.result.tools.filter(x=>allowed.has(x.name));
+  return reply;
+}
+module.exports={version,TOOL_DEFS,PERSONAL_TOOLS,handle,handlePersonal,toolResult};
