@@ -3,6 +3,10 @@
   "version": "0.7.0",
   "description": "Autonomous no-login/no-key free AI provider discovery, selection and MCP chat bridge",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/habdelgawad88-ai/guest-ai-bridge"
+  },
   "private": true,
   "engines": {
     "node": ">=18.17"

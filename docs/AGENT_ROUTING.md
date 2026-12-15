@@ -19,7 +19,7 @@ Example MCP tool call:
 
 ## v0.6.0 automatic provider admission
 
-The MCP server performs bounded, local background discovery of **public Gradio chat Space APIs** on startup. New eligible, completed-response-tested routes enter the existing `guest_auto` pool automatically without expanding the personal MCP tool list. An agent can continue calling `guest_auto` normally; no manual provider ID or CSS selector is required for these routes. On-demand scan: `node src/cli.cjs auto-add`. Do not ask the bridge to automate an unrelated website whose terms prohibit it. ZeroGPU/public Spaces can be slow and unreliable, and successful HTTP status alone does not count as a usable model result.
+With `GUEST_BRIDGE_AUTO_ADD=1`, the MCP server performs bounded, local background discovery of **public Gradio chat Space APIs** on startup (off by default). Completed-response-tested routes are recorded as unreviewed; after a person reviews a Space and sets `policy_reviewed`, it can be chosen with `guest_select_model` or `model_id`. Spaces never join the automatic `guest_auto` fallback pool. On-demand scan: `node src/cli.cjs auto-add`. Do not ask the bridge to automate an unrelated website whose terms prohibit it. ZeroGPU/public Spaces can be slow and unreliable, and successful HTTP status alone does not count as a usable model result.
 
 ## v0.7.0 user-directed model choice
 

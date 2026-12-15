@@ -72,7 +72,7 @@ Actual catalog IDs and access rights may change. Named paid GPT, Claude and Gemi
 
 ## Automatic discovery
 
-On MCP startup (unless disabled), the bridge performs bounded searches of public Hugging Face Gradio chat Spaces. Only candidates with documented compatible public endpoints and a complete, correct synthetic response are admitted. Incompatible sites, unclear permission, login/CAPTCHA gates and failed responses do not qualify. Discovery runs periodically, with local caching and quotas. Disable background checks for a process with `GUEST_BRIDGE_AUTO_ADD=0`.
+On MCP startup, and only when `GUEST_BRIDGE_AUTO_ADD=1` is set, the bridge performs bounded searches of public Hugging Face Gradio chat Spaces. Only candidates with documented compatible public endpoints and a complete, correct synthetic response are recorded, and they are recorded unreviewed (`policy_reviewed: false`) until a person reviews them. Gradio Spaces are never automatic `guest_auto` fallbacks. Incompatible sites, unclear permission, login/CAPTCHA gates and failed responses do not qualify. Discovery runs periodically, with local caching and quotas. It is off by default.
 
 For authorized HTML browser-chat websites, see [`BROWSER_ROUTES.md`](BROWSER_ROUTES.md). Websites are not authorized for automation simply because a browser can open them.
 

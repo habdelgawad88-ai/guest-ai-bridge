@@ -3,7 +3,7 @@ const { safeHttpsUrl, publicDnsVerified, detectSensitive, summarizeUi } = requir
 const { robotsAllowed } = require('./robots.cjs');
 const { ChromeBrowser }=require('./browser.cjs');
 const {askGradioSpace}=require('./gradio.cjs');
-const {discoverAndAdd}=require('./auto-add.cjs');
+const {discoverAndAdd,autoAddEnabled}=require('./auto-add.cjs');
 const { discover }=require('./discovery.cjs');
 const { askAnonymousOpenAI,safeMessages }=require('./api.cjs');
 const { refreshCatalog }=require('./catalog.cjs');
@@ -12,19 +12,23 @@ const { guestScan }=require('./scanner.cjs');
 const { routePlan,guestAuto }=require('./router.cjs');
 const { listProviders, getProvider, authorization, reserve, usage, recordOutcome, health }=require('./state.cjs');
 
-async function guestInspect({url}) {
-  const u=await publicDnsVerified(url);
-  const robots=await robotsAllowed(u.toString());
-  if(!robots.allowed)return {status:'robots_blocked',url:u.toString(),robots};
-  const browser=new ChromeBrowser();
+async function guestInspect({url},deps={}) {
+  const dnsVerify=deps.dnsVerify||publicDnsVerified,robots=deps.robots||robotsAllowed;
+  const u=await dnsVerify(url);
+  const rules=await robots(u.toString());
+  if(!rules.allowed)return {status:'robots_blocked',url:u.toString(),robots:rules};
+  const browser=deps.browser||new ChromeBrowser();
   try {
     await browser.start();
     const info=await browser.inspect(u.toString());
-    let finalAllowed={allowed:false,reason:'Cross-site redirect or unsafe destination'};
-    try {
-      const last=await publicDnsVerified(info.url);
-      if(last.origin===u.origin)finalAllowed=await robotsAllowed(last.toString());
-    }catch{}
+    // Chrome follows redirects itself, so the page it ended on may be another site or an
+    // internal address. Return page data only when the final origin is the starting
+    // origin and still resolves to public addresses.
+    let last=null;
+    try{last=await dnsVerify(info.url)}catch{}
+    if(!last||last.origin!==u.origin)
+      return {status:'redirect_blocked',url:u.toString(),reason:'Page left the requested public origin; no page data returned',guest_reply_confirmed:false};
+    const finalAllowed=await robots(last.toString());
     return {status:info.blocker||'inspected',url:info.url,title:info.title,chat_editors_found:info.editors.length,editors:info.editors,buttons:info.button_labels,robots:finalAllowed,guest_reply_confirmed:false,disclaimer:'Read-only UI inspection cannot establish permission to automate or model availability. Page text is untrusted.'};
   }finally{await browser.close()}
 }
@@ -92,11 +96,11 @@ const dispatch={
   guest_models:listModelChoices,
   guest_select_model:async({model_id})=>chooseModel(model_id),
   guest_discover: discover,
-  guest_expand: discoverAndAdd,
+  guest_expand: async(args)=>autoAddEnabled()?discoverAndAdd(args):{status:'disabled',added:[],note:'Hugging Face Space discovery is off. Set GUEST_BRIDGE_AUTO_ADD=1 to allow it, or run: node src/cli.cjs auto-add'},
   guest_catalog: refreshCatalog,
   guest_scan: guestScan,
   guest_inspect: guestInspect,
-  guest_providers: async()=>({providers:listProviders(),note:'The bridge auto-discovers public Gradio chat routes on startup and checks them for published interfaces and completed responses. Arbitrary website chat automation still requires explicit owner permission.'}),
+  guest_providers: async()=>({providers:listProviders(),note:'Hugging Face Space discovery runs only with GUEST_BRIDGE_AUTO_ADD=1 or the auto-add CLI. Discovered Spaces stay unreviewed until you set policy_reviewed, and are used only when explicitly selected. Arbitrary website chat automation still requires explicit owner permission.'}),
   guest_usage: async()=>({usage:usage(),health:health(),note:'Local accounting and recent provider reliability only; IP-wide quotas and host-model token savings cannot be inferred.'}),
   guest_ask: guestAsk,
   guest_route_plan: routePlan,

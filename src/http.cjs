@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 'use strict';
 // Optional localhost-only remote MCP transport. Proxy through an authenticated HTTPS tunnel.
+// Remote callers get only the personal-profile tools (no inspect, scan, expand or raw ask).
 const http=require('node:http');
 const crypto=require('node:crypto');
-const {handle}=require('./protocol.cjs');
+const {handlePersonal}=require('./protocol.cjs');
 const token=process.env.GUEST_BRIDGE_HTTP_TOKEN;
 if(!token||Buffer.byteLength(token)<32){console.error('Set GUEST_BRIDGE_HTTP_TOKEN to a random secret of at least 32 bytes');process.exit(1)}
 const port=Number(process.env.GUEST_BRIDGE_HTTP_PORT||8427);
@@ -37,7 +38,7 @@ const server=http.createServer(async(req,res)=>{
       respond(400,rpcError(body?.id??null,-32020,'Header mismatch'));return;
     }
   }
-  try{const output=await handle(body);if(output){respond(output.error?.code===-32601?404:200,output)}else{res.writeHead(202,headers);res.end()}}
+  try{const output=await handlePersonal(body);if(output){respond(output.error?.code===-32601?404:200,output)}else{res.writeHead(202,headers);res.end()}}
   catch(e){respond(500,rpcError(body?.id??null,-32603,e.message))}
 });
 server.requestTimeout=90000;

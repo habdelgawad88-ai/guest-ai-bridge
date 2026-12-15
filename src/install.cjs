@@ -5,8 +5,8 @@ const MCP=path.resolve(__dirname,'mcp.cjs');
 const MCP_PERSONAL=path.resolve(__dirname,'mcp-personal.cjs');
 function installAgent(client,{spawn=spawnSync,mcpScript=null}={}){
   const supported={
-    codex:{command:'codex',args:['mcp','add','guest-ai-bridge','--','node',MCP]},
-    claude:{command:'claude',args:['mcp','add','--transport','stdio','--scope','user','guest-ai-bridge','--','node',MCP_PERSONAL]}
+    codex:{command:'codex',args:['mcp','add','guest-ai-bridge','--',process.execPath,MCP]},
+    claude:{command:'claude',args:['mcp','add','--transport','stdio','--scope','user','guest-ai-bridge','--',process.execPath,MCP_PERSONAL]}
   };
   if(!supported[client])return {status:'manual_config',client,message:'This client requires version-specific MCP registration; use examples/mcpServers.example.json.',mcp_script:MCP};
   const item=supported[client];

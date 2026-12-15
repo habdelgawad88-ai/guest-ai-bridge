@@ -1,4 +1,5 @@
 'use strict';
+const {userAgent}=require('./version.cjs');
 const { publicDnsVerified } = require('./safety.cjs');
 
 // Immutable transport allowlist backed by each operator's own published no-key API docs.
@@ -53,7 +54,7 @@ async function askAnonymousOpenAI(p,message,{fetchFn=fetch,dnsFn=publicDnsVerifi
   const abort=AbortSignal.timeout(Math.min(60000,Math.max(1000,(p.timeout_seconds||45)*1000)));
   const response=await fetchFn(url.toString(),{
     method:'POST',redirect:'error',signal:abort,
-    headers:{'Content-Type':'application/json','Accept':'application/json','User-Agent':'GuestAIBridge/0.3 (+anonymous-free-model; no credentials)'},
+    headers:{'Content-Type':'application/json','Accept':'application/json','User-Agent':userAgent('+anonymous-free-model; no credentials')},
     body:JSON.stringify({model:requestedModel,messages,stream:false})
   });
   const http=response.status;

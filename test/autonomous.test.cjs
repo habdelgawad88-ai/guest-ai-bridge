@@ -87,3 +87,11 @@ test('installer returns a one-shot Codex registration command without invoking i
  assert.equal(out.status,'registered');assert.equal(call.command,'codex');assert.ok(call.args.includes('guest-ai-bridge'));
  assert.equal(installAgent('hermes').status,'manual_config');
 });
+test('Claude and Codex registrations use the running Node binary, not a bare node on PATH',()=>{
+ for(const client of ['claude','codex']){
+  let call;
+  installAgent(client,{mcpScript:'/tmp/x/mcp-personal.cjs',spawn:(command,args)=>{call={command,args};return {status:0,stdout:'',stderr:''}}});
+  const sep=call.args.indexOf('--');
+  assert.deepEqual(call.args.slice(sep+1),[process.execPath,'/tmp/x/mcp-personal.cjs'],client);
+ }
+});

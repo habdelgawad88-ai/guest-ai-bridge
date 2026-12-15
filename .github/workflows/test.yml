@@ -1,0 +1,47 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [18, 20, 22]
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Check syntax
+        run: |
+          for f in src/*.cjs setup-agents.cjs setup-claude.cjs; do
+            node --check "$f"
+          done
+
+      # ubuntu-latest ships Google Chrome, so the two real-browser tests run
+      # instead of skipping. They pass --no-sandbox themselves (see
+      # test/browser*.test.cjs); they only load inline fixture HTML.
+      - name: Locate Chrome
+        run: |
+          if command -v google-chrome >/dev/null; then
+            echo "GUEST_BRIDGE_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
+            google-chrome --version
+          fi
+
+      - name: Run tests
+        env:
+          GUEST_BRIDGE_AUTO_ADD: '0'
+        run: node --test test/*.test.cjs

@@ -79,8 +79,8 @@ test('MCP exposes model listing and selection, including small personal profile'
  assert.ok(reply.result.tools.find(x=>x.name==='guest_models'));
  assert.ok(reply.result.tools.find(x=>x.name==='guest_select_model'));
  assert.ok(reply.result.tools.find(x=>x.name==='guest_auto').inputSchema.properties.model_id);
- const fs=require('node:fs');const src=fs.readFileSync(require.resolve('../src/mcp.cjs'),'utf8');
- assert.match(src,/guest_select_model/);assert.match(src,/guest_models/);
+ const {PERSONAL_TOOLS}=require('../src/protocol.cjs');
+ assert.ok(PERSONAL_TOOLS.has('guest_select_model'));assert.ok(PERSONAL_TOOLS.has('guest_models'));
 });
 
 test('selected concrete model requires matching reported model, never mislabels a reply',async()=>{
@@ -126,4 +126,18 @@ test('personal MCP profile offers models and selection without exposing unrelate
  assert.ok(exposed.includes('guest_models')&&exposed.includes('guest_select_model'));assert.ok(!exposed.includes('guest_inspect'));
  assert.ok(by[2].result.structuredContent.free_models.some(x=>x.choice_id===freeId));
  assert.equal(by[3].result.structuredContent.selection.choice_id,freeId);
+});
+
+test('reviewed Gradio Spaces are never an automatic fallback, but run when explicitly selected',async()=>{
+ const space={id:'hf-reviewed-chat',display_name:'Reviewed Chat',url:'https://reviewed-chat.hf.space/',transport:'gradio_space',api_name:'chat',enabled:true,policy_reviewed:true,automation_authorized:true,free_only:true,daily_max:2,policy_reviewed_at:'2026-12-01',policy_evidence:'https://huggingface.co/docs/hub/spaces-api-endpoints',capabilities:['general'],priority:20};
+ const calls=[];const ask=async a=>{calls.push(a.provider_id);return {status:'no_verified_reply',reply:null}};
+ const base={usageData:{},healthStats:{},selection:()=>({mode:'auto'}),ask};
+ const onlySpace=await guestAuto({message:'Give three public syntax examples'},{...base,providers:[space]});
+ assert.equal(onlySpace.status,'no_authorized_provider');assert.deepEqual(calls,[]);
+ assert.equal(onlySpace.ranked.find(x=>x.id==='hf-reviewed-chat').auto_fallback,false);
+ await guestAuto({message:'Give three public syntax examples'},{...base,providers:[space,kilo,jarvis]});
+ assert.ok(calls.length>0);assert.ok(!calls.includes('hf-reviewed-chat'));
+ calls.length=0;
+ await guestAuto({message:'Give three public syntax examples',model_id:'hf-reviewed-chat'},{...base,providers:[space,kilo,jarvis],resolveChoice:async()=>({choice_id:'hf-reviewed-chat',provider_id:'hf-reviewed-chat',model_id:null,selectable:true})});
+ assert.deepEqual(calls,['hf-reviewed-chat']);
 });

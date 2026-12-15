@@ -6,14 +6,14 @@ const { ROOT,POLICY_FILE,EXAMPLE,ensureRoot,policy }=require('./state.cjs');
 async function main(){
  const [cmd,...args]=process.argv.slice(2);
  if(!cmd||cmd==='help'){
-   console.log('Guest AI Bridge v0.7.0 (free-model choice; no login, no API key, no CAPTCHA)\n'+
+   console.log('Guest AI Bridge v'+require('./version.cjs').VERSION+' (free-model choice; no login, no API key, no CAPTCHA)\n'+
    '  models [--frontier] [--refresh] [--json]   Browse selectable and locked frontier models\n'+
    '  use <model-id|auto>           Pick free model globally; auto restores fallback\n'+
    '  selected                      Show current selected model\n'+
    '  auto <prompt> [--model ID]    Send via selected model, or automatic router\n'+
    '  plan <prompt> [--no-web]       Decide provider without sending prompt\n'+
    '  refresh                        Fetch official public free-model catalogs\n'+
-   '  auto-add [--force]             Discover, test, and auto-admit verified public Gradio chats\n'+
+   '  auto-add [--force]             Discover and test public Gradio chats; records them unreviewed\n'+
    '  discover [term] [--no-web]     Search candidate webchat sites (read only)\n'+
    '  scan [term]                   Inspect guest chat UIs (sends no prompt)\n'+
    '  providers | usage | doctor\n'+

@@ -1,10 +1,10 @@
 'use strict';
 const { dispatch } = require('./bridge.cjs');
-const version='0.7.0-model-choice';
+const {VERSION:version}=require('./version.cjs');
 const TOOL_DEFS=[
   {name:'guest_models',description:'List genuinely selectable anonymous free models, free auto aliases, and verified public demo routes. Optionally show frontier proprietary models as clearly LOCKED catalog listings; catalog visibility is not execution permission. Include exact choice IDs for selection.',inputSchema:{type:'object',properties:{refresh:{type:'boolean',default:false},include_locked:{type:'boolean',default:true},query:{type:'string',maxLength:80,description:'Filter model name or ID'}}}},
   {name:'guest_select_model',description:'Choose one verified free model or auto router for future calls from local MCP agents. Strict choice: no silent switch to another model. Use model_id="auto" to restore fallback. Will refuse paid/unknown models.',inputSchema:{type:'object',properties:{model_id:{type:'string',minLength:1,maxLength:181}},required:['model_id']}},
-  {name:'guest_expand',description:'Automatically discover public Hugging Face Gradio chat Spaces, inspect their published OpenAPI, test with a public synthetic prompt, and add only verified usable routes to the local registry. No login, CAPTCHA, unknown site scraping or external credentials.',inputSchema:{type:'object',properties:{force:{type:'boolean',default:false},query:{type:'string',default:'chat',maxLength:60},max_checks:{type:'integer',minimum:1,maximum:15,default:8},max_probes:{type:'integer',minimum:0,maximum:3,default:1}}}},
+  {name:'guest_expand',description:'Opt-in (GUEST_BRIDGE_AUTO_ADD=1): discover public Hugging Face Gradio chat Spaces, inspect their published OpenAPI, test with a public synthetic prompt, and record passing routes as UNREVIEWED in the local registry. They receive no user prompt until a person reviews the Space terms and selects it. No login, CAPTCHA, unknown site scraping or external credentials.',inputSchema:{type:'object',properties:{force:{type:'boolean',default:false},query:{type:'string',default:'chat',maxLength:60},max_checks:{type:'integer',minimum:1,maximum:15,default:8},max_probes:{type:'integer',minimum:0,maximum:3,default:1}}}},
   {name:'guest_discover',description:'Discover public AI chat site candidates from a curated directory and optionally a public RSS search. READ-ONLY discovery; candidates are unverified and NOT authorized for automated chat.',inputSchema:{type:'object',properties:{query:{type:'string',maxLength:100,description:'Optional keyword to prioritize'},max_results:{type:'integer',minimum:1,maximum:100,default:30},search_web:{type:'boolean',default:false,description:'Optional keyless web RSS search, at most once per query per 24 hours'},refresh:{type:'boolean',default:false,description:'Refresh public directory cache'}}}},
   {name:'guest_scan',description:'Autonomously discover and inspect a small batch of no-login AI chat candidates with guest Chromium. No prompt sent, no accounts created, no verification solved. Inspection does not grant permission to automate inference.',inputSchema:{type:'object',properties:{query:{type:'string',maxLength:100,default:'free AI chat without login'},max_sites:{type:'integer',minimum:1,maximum:6,default:3},search_web:{type:'boolean',default:true}}}},
   {name:'guest_catalog',description:'Check official public, keyless inference model catalogs and rate-limit indicators. Does not send a chat prompt. Uses 1-hour cache. Only configured and audited anonymous APIs are execution-eligible.',inputSchema:{type:'object',properties:{refresh:{type:'boolean',default:false}}}},
@@ -43,4 +43,14 @@ async function handle(req) {
     return {jsonrpc:'2.0',id:req.id,result};
   }catch(e){return rpcError(req.id,-32603,e.message)}
 }
-module.exports={version,TOOL_DEFS,handle,toolResult};
+// Low-overhead profile used by the personal stdio server and the remote HTTP transport.
+const PERSONAL_TOOLS=new Set(['guest_auto','guest_providers','guest_usage','guest_models','guest_select_model']);
+async function handlePersonal(req,allowed=PERSONAL_TOOLS) {
+  if(req&&req.method==='tools/call'&&!allowed.has(req.params?.name)){
+    return hasId(req)?rpcError(req.id,-32602,'Tool not exposed by personal profile'):null;
+  }
+  const reply=await handle(req);
+  if(req?.method==='tools/list'&&Array.isArray(reply?.result?.tools))reply.result.tools=reply.result.tools.filter(x=>allowed.has(x.name));
+  return reply;
+}
+module.exports={version,TOOL_DEFS,PERSONAL_TOOLS,handle,handlePersonal,toolResult};
